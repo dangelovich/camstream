@@ -1,0 +1,11 @@
+[Unit]
+Description=Starts the camera streaming for Octoprint
+
+[Service]
+Restart=always
+Type=simple
+ExecStart=/opt/camstream/bin/python3 /opt/camstream/camstream.py
+Environment=
+
+[Install]
+WantedBy=multi-user.target
