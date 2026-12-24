@@ -19,6 +19,7 @@ from http import server
 from picamera2 import Picamera2
 from picamera2.encoders import MJPEGEncoder, Quality
 from picamera2.outputs import FileOutput
+from urllib.parse import urlparse, parse_qs
 
 # --- Tune these to trade resolution/quality for latency ---
 STREAM_WIDTH   = 1280
@@ -74,7 +75,19 @@ class StreamingHandler(server.BaseHTTPRequestHandler):
         self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
 
     def do_GET(self):
-        path = self.path.split("?")[0]  # strip any query string
+        parsed = urlparse(self.path)
+        path = parsed.path
+        query = parse_qs(parsed.query)
+
+        if path == "/webcam/stream.mjpg" and query.get("action") == ["snapshot"]:
+            with output.condition:
+                output.condition.wait()
+                frame = output.frame
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", len(frame))
+            self.end_headers()
+            self.wfile.write(frame)
 
         if path in ("/webcam", "/webcam/"):
             content = PAGE.encode("utf-8")
@@ -108,7 +121,16 @@ class StreamingHandler(server.BaseHTTPRequestHandler):
                 logging.info("Client disconnected cleanly: %s", self.client_address)
             except Exception as e:
                 logging.warning("Client %s dropped: %s", self.client_address, e)
+        elif path == "/webcam/snapshot.jpg":
+            with output.condition:
+                output.condition.wait()
+                frame = output.frame
 
+                self.send_response(200)
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Length", len(frame))
+                self.end_headers()
+                self.wfile.write(frame)
         else:
             self.send_error(404)
             self.end_headers()
@@ -149,3 +171,4 @@ try:
     httpd.serve_forever()
 finally:
     picam2.stop_recording()
+
